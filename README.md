@@ -44,11 +44,12 @@ takes it.
 | Action | On | What it does |
 |--------|----|--------------|
 | Create a sandbox | Sandboxes, Templates, a template's page | a template (or none), then its parameters as a form: each field shows the template's value and takes it when left empty |
-| Pause now | a running sandbox | sets its `pauseAfter` to `1s`, follows it until it is Paused, and puts its own `pauseAfter` back |
+| Pause now | a running sandbox | notes its idle times, sets its `pauseAfter` to `1s`, follows it until it is Paused, and puts its own `pauseAfter` back |
 | Hibernate now | a running or paused sandbox | the same with `hibernateAfter`, until it is Hibernated |
+| Restore | a sandbox whose idle times were left short | puts back the noted idle times (the sandbox's page offers it) |
 | Idle times… | a sandbox | changes its `pauseAfter`, `hibernateAfter`, `expireAfter` in place |
 | Delete | a sandbox | deletes it, and follows it until its leader has let it go |
-| Create a tenant | Tenants | a namespace, an agent (a service account) with `sandbox-editor` and `sandbox-user`, and the RoleBinding that lets FeOS's control plane read its Secrets |
+| Create a tenant | Tenants | a namespace, an agent (a service account) with `sandbox-editor` and `sandbox-user`, and the RoleBinding that lets FeOS's control plane read its Secrets (on by default, as in feos-admin: see below) |
 | Give an agent access | a tenant | RoleBindings of the `sandbox-*` roles you choose for one of its service accounts |
 
 ### How FeOS pauses, hibernates and wakes
@@ -60,6 +61,40 @@ from its last call (`internal/sandbox/reconciler.go`); the idle times
 change in place. *Pause now* and *Hibernate now* use that: they shorten
 the idle time, wait, and put it back. A call that runs meanwhile holds
 the sandbox, as it should.
+
+So that nothing is left short:
+
+- Before it shortens them, the action notes the sandbox's `spec.idle` as
+  it is, as JSON, in the annotation
+  `thatch-plugin-feos.maltej.github.io/idle-before`, in the same patch,
+  made with the resourceVersion read.
+- It puts the idle time back from that note, and removes the note, in
+  its `finally` (Thatch's manifest): when it is done, and also when it is
+  stopped, times out, fails or its dialog is closed. That change is
+  tried again on a conflict, read anew.
+- Should Thatch go away before (its window closed, the machine asleep),
+  the sandbox's page says *Idle times were shortened by Thatch and not
+  restored*, with **Restore**, which puts all three back as noted, with
+  a dry run, its diff and your Apply. Neither action is offered while
+  the note is there.
+
+**Not yet:** FeOS itself should take requests to pause, hibernate and
+wake (for example an annotation `sandbox.feos.neonephos.org/request`),
+so that Thatch does not have to shorten idle times. That belongs in
+gardener-feos.
+
+### Tenants and FeOS's Secret reader
+
+FeOS's control plane reads a namespace's Secrets only where the
+namespace lets it, with a RoleBinding of the ClusterRole
+`feos-sandboxes-secret-reader` to `feos-system:feos-controller-manager`
+(gardener-feos `deploy/feos-system/roles.yaml`, ADR 0007). It reads them
+for a sandbox's image pull secrets and its HTTP credentials' Secrets
+(`internal/sandbox/pull.go`, `credentials.go`): without the binding,
+such a sandbox waits with *PullSecretUnavailable*, or its credential
+fails. A sandbox that uses neither runs without it. feos-admin makes the
+binding with a tenant by default (a checkbox, on); *Create a tenant*
+does the same, says so in plain words, and lets you leave it out.
 
 A sandbox **wakes** only by a call through its door: a command, a file,
 a port, MCP; the door has no call that only wakes. The plugin has no
