@@ -41,8 +41,42 @@ test('the notice offers Restore, which puts all three back after a dry run', () 
   assert.deepEqual(Object.keys(r.steps[2].objects[0].patch.spec.idle), ['pauseAfter', 'hibernateAfter', 'expireAfter']);
 });
 
-test('a tenant: FeOS may read its Secrets, said in plain words, on by default', () => {
-  const t = action('create-tenant');
-  assert.match(t.steps[0].text, /FeOS's control plane may read this namespace's Secrets, so that sandboxes get their credentials/);
-  assert.equal(t.steps[1].schema.properties.secrets.default, true);
+test('a namespace for sandboxes: FeOS may read its Secrets, said in plain words, on by default', () => {
+  for (const id of ['grant-agent', 'setup-namespace']) {
+    const t = action(id);
+    assert.match(t.steps[0].text, /FeOS's control plane may read this namespace's Secrets|lets FeOS read the namespace's Secrets/);
+    assert.equal(t.steps[1].schema.properties.secrets.default, true);
+  }
+});
+
+test('no tenant object: a namespace is one, and the picker is the tenant switch', () => {
+  const c = m.contributions;
+  assert.equal(action('create-tenant'), undefined);
+  const [p] = c.perspectives;
+  assert.equal(p.namespace.label, 'Tenant');
+  const ids = p.sidebar.flatMap((s) => s.items).map((e) => e.id);
+  assert.deepEqual(ids.slice(0, 7), ['overview', 'sandboxes', 'templates', 'agents', 'credentials', 'http-credentials', 'nodes']);
+  assert.ok(!ids.includes('tenants'));
+  assert.match(c.glossary.tenant, /^a namespace/);
+});
+
+test('Set up a namespace: a namespace (made only when new), an agent, its roles as feos-admin names them, a kubeconfig', () => {
+  const f = m.contributions.flows.find((x) => x.id === 'setup-namespace');
+  assert.deepEqual(f.steps.map((s) => s.id), ['namespace', 'create', 'agent', 'roles']);
+  assert.equal(f.steps[1].if, '{{ steps.namespace.new }}');
+  const g = action('grant-agent');
+  const names = g.steps.find((s) => s.type === 'change').objects.map((o) => o.object.metadata.name);
+  assert.deepEqual(names, ['{{ answers.agent }}', 'sandbox-editor-sa-{{ answers.agent }}', 'sandbox-user-sa-{{ answers.agent }}',
+    'sandbox-reader-sa-{{ answers.agent }}', 'sandbox-credential-user-sa-{{ answers.agent }}', 'feos-sandboxes-secrets']);
+  const [kc] = f.end.results;
+  assert.equal(kc.type, 'kubeconfig');
+  assert.ok(m.permissions.kube.some((r) => r.resources.includes('serviceaccounts/token') && r.verbs.includes('create')));
+  assert.deepEqual(m.permissions.serviceAccountTokens[0].audiences, []);
+});
+
+test('Run a sandbox: from a template, by the plugin\'s own create action', () => {
+  const f = m.contributions.flows.find((x) => x.id === 'run-sandbox');
+  assert.deepEqual(f.steps.map((s) => Object.keys(s).find((k) => ['choose', 'action', 'explain'].includes(k))), ['choose', 'action', 'explain']);
+  assert.equal(f.steps[1].action, 'create-sandbox');
+  assert.equal(m.engines.thatch, '>=0.3.0');
 });

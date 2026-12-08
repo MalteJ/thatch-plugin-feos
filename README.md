@@ -12,25 +12,53 @@ means them. It is active in a window whose cluster serves
 
 ## What it brings
 
-- **The FeOS perspective**, at the top of the sidebar: Tenants,
-  Sandboxes, Templates, Credentials, HTTP credentials, Nodes.
+- **The FeOS perspective** (Thatch's ADR 0011): a view of its own,
+  chosen with the switcher top left, where Thatch's name is (or
+  Ctrl/Cmd-2). Its sidebar: Overview, Sandboxes, Templates, Agents,
+  Credentials, HTTP credentials, Nodes; and the two flows below.
+- **The tenant is the namespace.** FeOS has no tenant object: in the
+  FeOS perspective the namespace picker is labelled *Tenant* and offers
+  the namespaces with sandboxes or with `sandbox-*` role bindings first,
+  the others behind *Show all*.
+- **Overview**, in a namespace: that tenant's sandboxes by phase (as
+  numbers and a bar), what needs attention (Failed, Lost, waiting with
+  NoCapacity, PullSecretUnavailable, … , Pending), its agents and their
+  roles, its sandboxes by last call, and the sandboxes' recent events.
+  Across all namespaces: sandboxes by phase, per namespace (choose one
+  to see it) and per node, each node's awake sandboxes against its CPU
+  cores, what needs attention and recent activity.
+- **Agents**: the namespace's service accounts with `sandbox-*` roles,
+  and which.
 - **Sandboxes**: a list with their phase, what they do next when idle
   ("pauses in 12s", counted down), template, node, image and age; status
   in words; and a page with the phase, the idle timers (the plugin's
   view: when it pauses, hibernates, expires, with the share of the idle
   time gone by), its life on a timeline, its parameters, its template,
-  node, tenant and HTTP credentials as links, its events and conditions.
+  node, namespace and HTTP credentials as links, its events and conditions.
 - **Templates**: their parameters, the sandboxes made from them, and
   *Create a sandbox* first.
-- **Tenants**: the namespaces that are not the system's; a tenant's page
+- **Namespaces** (in Thatch's Kubernetes view too): a namespace's page
   has its sandboxes, templates, agents (service accounts) and role
-  bindings.
+  bindings, and *Set up for sandboxes*.
 - **Credentials**: the namespace's Secrets, their names, types and number
   of keys, never their values (the plugin may only list them as
   metadata); and the HTTP credentials.
-- **Nodes**: the nodes of FeOS's pool, and its SandboxNodes.
+- **Nodes**: FeOS's SandboxNodes, ready or not, with their CPU cores,
+  FeOS version, last report and the sandboxes on each.
 - **A glossary**: *pauses*, *hibernates*, *door*, *idle times*, …
   explained where they are used.
+
+### Flows
+
+A flow is a process across several objects, on a page of its own with
+its steps on the left. It is kept in the window's storage for the
+context, so that it goes on after a reload; every change in it is one
+of the actions below, with its dry run, diff and Apply.
+
+| Flow | Steps | At the end |
+|------|-------|------------|
+| Set up a namespace for sandboxes | a namespace (or a new one, then made and labelled `sandbox.feos.neonephos.org/tenant`) → an agent (a service account, or a new one) → its roles: `sandbox-editor`, `sandbox-user` (and, if you choose, `sandbox-reader`, `sandbox-credential-user`) as `<role>-sa-<agent>`, and FeOS's Secret reader (below) | links to both, and a kubeconfig for the agent, made from a TokenRequest (1 hour to 90 days), shown once and not kept |
+| Run a sandbox from a template | a template → *Create a sandbox* with its parameters, followed until it runs → its idle times in words | a link to the sandbox, and `kubectl … -w` |
 
 ### Actions
 
@@ -49,8 +77,8 @@ takes it.
 | Restore | a sandbox whose idle times were left short | puts back the noted idle times (the sandbox's page offers it) |
 | Idle times… | a sandbox | changes its `pauseAfter`, `hibernateAfter`, `expireAfter` in place |
 | Delete | a sandbox | deletes it, and follows it until its leader has let it go |
-| Create a tenant | Tenants | a namespace, an agent (a service account) with `sandbox-editor` and `sandbox-user`, and the RoleBinding that lets FeOS's control plane read its Secrets (on by default, as in feos-admin: see below) |
-| Give an agent access | a tenant | RoleBindings of the `sandbox-*` roles you choose for one of its service accounts |
+| Set up for sandboxes | a namespace | an agent (a service account) with `sandbox-editor` and `sandbox-user`, and the RoleBinding that lets FeOS's control plane read its Secrets (on by default, as in feos-admin: see below) |
+| Give an agent access | a namespace | RoleBindings of the `sandbox-*` roles you choose for one of its service accounts |
 
 ### How FeOS pauses, hibernates and wakes
 
@@ -83,7 +111,7 @@ wake (for example an annotation `sandbox.feos.neonephos.org/request`),
 so that Thatch does not have to shorten idle times. That belongs in
 gardener-feos.
 
-### Tenants and FeOS's Secret reader
+### FeOS's Secret reader
 
 FeOS's control plane reads a namespace's Secrets only where the
 namespace lets it, with a RoleBinding of the ClusterRole
@@ -93,8 +121,8 @@ for a sandbox's image pull secrets and its HTTP credentials' Secrets
 (`internal/sandbox/pull.go`, `credentials.go`): without the binding,
 such a sandbox waits with *PullSecretUnavailable*, or its credential
 fails. A sandbox that uses neither runs without it. feos-admin makes the
-binding with a tenant by default (a checkbox, on); *Create a tenant*
-does the same, says so in plain words, and lets you leave it out.
+binding with a namespace by default (a checkbox, on); *Set up a
+namespace for sandboxes* and *Set up for sandboxes* do the same, says so in plain words, and lets you leave it out.
 
 A sandbox **wakes** only by a call through its door: a command, a file,
 a port, MCP; the door has no call that only wakes. The plugin has no
@@ -154,16 +182,35 @@ ADR 0010): `plugins/maltej.feos.json` in
 [MalteJ/thatch-plugins](https://github.com/MalteJ/thatch-plugins) names
 the release asset's URL and that SHA-256.
 
-It needs Thatch 0.1.2 or later (`engines.thatch`), the first with
-plugins v1.
+It needs Thatch 0.3.0 or later (`engines.thatch`), the first with
+perspectives and flows. Thatch 0.2 keeps 0.2.0 of this plugin.
 
 With Thatch's dev server, name this directory instead:
 
 ```sh
 cd thatch
 THATCH_DEV_PLUGINS=../thatch-plugin-feos npm run dev   # then open /?grant
-                                                       # (and &version=0.1.2 while Thatch is 0.1.1)
+                                                       # (and &version=0.3.0 while Thatch is 0.2)
 ```
+
+## What it looks like
+
+Screenshots are not kept in this repository; this is what they show.
+
+- **The switcher open**, top left: *Kubernetes* (Ctrl/Cmd-1) and *FeOS*
+  (Ctrl/Cmd-2), each with an icon and a line on what it is.
+- **The FeOS overview for all tenants**: four numbers (sandboxes,
+  running, asleep, nodes ready), a bar of the sandboxes by phase in
+  their colours (running green, pending blue, paused and hibernated
+  violet, failed and lost red) with a tile per phase, bars of the
+  sandboxes per namespace and per node, each node's awake sandboxes
+  against its cores, *Needs attention* and *Recent activity*.
+- **The overview of one tenant**: the picker says *Tenant e2e6*; below,
+  its sandboxes, agents and roles, and its events.
+- **A flow**: its steps on the left, done ones ticked; on the right the
+  step it is on: a list to choose a namespace or a new one, a form, or
+  an action's dry run with its diff and Apply; at the end, the result
+  and the kubeconfig.
 
 ## Its code
 
