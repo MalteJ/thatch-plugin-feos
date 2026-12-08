@@ -6,35 +6,125 @@ SPDX-License-Identifier: Apache-2.0
 # The FeOS plugin for Thatch
 
 What [Thatch](https://github.com/MalteJ/thatch) knows about FeOS, kept
-out of Thatch's core. A plugin brings an application's meaning (Thatch's
-ADR 0008); Thatch's core knows only Kubernetes' own kinds.
+out of Thatch's core (Thatch's ADR 0008): FeOS's sandboxes as FeOS
+means them. It is active in a window whose cluster serves
+`sandbox.feos.neonephos.org` (or the old `sandbox.gardener.cloud`).
 
-For now it is a manifest only, `thatch-plugin.json`, with no code. It is
-active in a window whose cluster serves `sandbox.feos.neonephos.org` or
-`sandbox.gardener.cloud`, and it contributes the timeline profile of a
-Sandbox (ADR 0005):
+## What it brings
 
-- its phases, the ones that are quiet (Hibernated, Expired);
-- the operations that lead to them (Pausing, Hibernating, …);
-- its `ToolCall` events as calls;
-- its tones, its icons, and its children (its pod).
+- **The FeOS perspective**, at the top of the sidebar: Tenants,
+  Sandboxes, Templates, Credentials, HTTP credentials, Nodes.
+- **Sandboxes**: a list with their phase, what they do next when idle
+  ("pauses in 12s", counted down), template, node, image and age; status
+  in words; and a page with the phase, the idle timers (the plugin's
+  view: when it pauses, hibernates, expires, with the share of the idle
+  time gone by), its life on a timeline, its parameters, its template,
+  node, tenant and HTTP credentials as links, its events and conditions.
+- **Templates**: their parameters, the sandboxes made from them, and
+  *Create a sandbox* first.
+- **Tenants**: the namespaces that are not the system's; a tenant's page
+  has its sandboxes, templates, agents (service accounts) and role
+  bindings.
+- **Credentials**: the namespace's Secrets, their names, types and number
+  of keys, never their values (the plugin may only list them as
+  metadata); and the HTTP credentials.
+- **Nodes**: the nodes of FeOS's pool, and its SandboxNodes.
+- **A glossary**: *pauses*, *hibernates*, *door*, *idle times*, …
+  explained where they are used.
 
-The manifest is data: its regular expressions are strings, and nothing in
-it runs.
+### Actions
 
-## Trying it
+Each goes the way Thatch has every change go (its ADR 0007): what it
+does, in words; the checks (may you, and is the object as needed); a
+dry run on the server and its diff; the change only when you apply it,
+with the resourceVersion read, so that a change made meanwhile is a
+conflict; and then following the object until it is where the action
+takes it.
 
-Install it in Thatch with *Plugins → Install from file…* and this
-directory's `thatch-plugin.json`. Or, with Thatch's dev server, name
-this directory:
+| Action | On | What it does |
+|--------|----|--------------|
+| Create a sandbox | Sandboxes, Templates, a template's page | a template (or none), then its parameters as a form: each field shows the template's value and takes it when left empty |
+| Pause now | a running sandbox | sets its `pauseAfter` to `1s`, follows it until it is Paused, and puts its own `pauseAfter` back |
+| Hibernate now | a running or paused sandbox | the same with `hibernateAfter`, until it is Hibernated |
+| Idle times… | a sandbox | changes its `pauseAfter`, `hibernateAfter`, `expireAfter` in place |
+| Delete | a sandbox | deletes it, and follows it until its leader has let it go |
+| Create a tenant | Tenants | a namespace, an agent (a service account) with `sandbox-editor` and `sandbox-user`, and the RoleBinding that lets FeOS's control plane read its Secrets |
+| Give an agent access | a tenant | RoleBindings of the `sandbox-*` roles you choose for one of its service accounts |
+
+### How FeOS pauses, hibernates and wakes
+
+FeOS has no request to pause, hibernate or wake a sandbox. Its leader
+pauses a running sandbox after `pauseAfter` without a call, hibernates
+it after `hibernateAfter`, and expires it after `expireAfter`, counted
+from its last call (`internal/sandbox/reconciler.go`); the idle times
+change in place. *Pause now* and *Hibernate now* use that: they shorten
+the idle time, wait, and put it back. A call that runs meanwhile holds
+the sandbox, as it should.
+
+A sandbox **wakes** only by a call through its door: a command, a file,
+a port, MCP; the door has no call that only wakes. The plugin has no
+*Wake* action, because waking needs the door (below), and the door is
+not the Kubernetes API that Thatch's plugins reach.
+
+## The door: not yet
+
+The door (gardener-feos ADR 0013; `internal/door`) is FeOS's entrance
+for calls into a sandbox. A console and a file browser in Thatch would
+go through it. They need more than v1 of Thatch's plugin API gives:
+
+- **Reaching the door.** It is a Service in `feos-system`, behind the
+  API server: Thatch would port-forward to it, which a plugin declares
+  as a `portForward` permission (namespace `feos-system`, selector of
+  the controller's pods, port 8443, `door`) that Thatch's backend opens and relays.
+- **Being admitted.** The door admits a caller by a service account
+  token for the audience `sandbox.gardener.cloud`, which it reviews
+  (TokenReview), and then asks the API server whether the caller may
+  use the sandbox's `exec` or `files` subresource (`sandbox-user`): a
+  `serviceAccountTokens` permission (that audience, at most 10 minutes)
+  for which Thatch's backend makes a TokenRequest for a service account
+  the person names, so that RBAC still decides.
+- **The calls.** The door's REST API, at
+  `/v1/namespaces/<ns>/sandboxes/<name>/…`: `exec` (a command and its
+  output), `files/<path>` (read, write, edit), `dirs/<path>`, `search`,
+  `processes` (start, list, logs, stop), `ports/<port>`. Any of them
+  wakes the sandbox first. The plugin's view would draw a console and a
+  file browser from those, in its frame; the frame's requests go to the
+  window, which holds them to the two permissions and relays them
+  through the forwarded port.
+
+Thatch's manifest schema has both permission kinds already; the relay
+and the backend's forwarding are what is missing. Until then the
+sandbox's page shows the door's address (`status.endpoints.cluster`).
+
+## Building and releasing
+
+```sh
+npm test         # the plugin's logic, its forms, the package
+npm run build    # dist/maltej.feos-<version>.thatch
+```
+
+A `.thatch` package is a zip with `thatch-plugin.json` at its root and
+the code its `main` names (`src/`). Install it in Thatch with
+*Settings → Plugins → Install from file…*: Thatch shows what it asks to
+do, in words, and runs its code only once you grant that.
+
+Pushing a tag `v<version>` (the manifest's version) builds the package
+and attaches it to the tag's GitHub release with its SHA-256
+(`.github/workflows/release.yml`), for the marketplace's index (Thatch's
+ADR 0010).
+
+With Thatch's dev server, name this directory instead:
 
 ```sh
 cd thatch
-THATCH_DEV_PLUGINS=../thatch-plugin-feos npm run dev
+THATCH_DEV_PLUGINS=../thatch-plugin-feos npm run dev   # then open /?grant
 ```
 
-The plugin comes to the marketplace later (Thatch's ADR 0010).
+## Its code
 
-It grows into ADR 0008's FeOS plugin: the perspective (Tenants,
-Sandboxes, Templates, Credentials, Nodes), the pages of sandboxes,
-templates and tenants, and their guided actions.
+`src/main.js` runs in a sandboxed frame of Thatch's, with no network: it
+reaches the cluster only through Thatch, as far as the permissions you
+granted allow. It gives the Idle column's values (`src/idle.js`), the
+idle timers' view, and the forms of *Create a sandbox* and *Idle times…*
+(`src/forms.js`). Everything else is the manifest's data, drawn by
+Thatch.
