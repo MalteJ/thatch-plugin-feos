@@ -129,6 +129,25 @@ a port, MCP; the door has no call that only wakes. The plugin has no
 *Wake* action, because waking needs the door (below), and the door is
 not the Kubernetes API that Thatch's plugins reach.
 
+## A skill for Claude
+
+The package brings a skill for Claude (Thatch 0.4, its ADR 0008 and
+0012), `skills/feos/SKILL.md` with `reference/sandbox.md`: what
+sandboxes, templates, nodes and agents are, that the namespace is the
+tenant, the phases and idle times, how pausing and hibernating work
+(shortening an idle time, noted in the `idle-before` annotation and
+restored), how to diagnose a sandbox from its conditions, events, node
+and timeline, short playbooks that name the plugin's actions, the rules
+(never read Secret values, no change without a proposal, idle times are
+restored), and the same tasks with kubectl. FeOS is not general
+knowledge, so Claude needs it; the actions and flows reach Claude as
+tools anyway.
+
+It is text only, and `npm run build` refuses it otherwise: `.md`,
+`.json`, `.yaml`, nothing executable, a frontmatter with `name` and
+`description`, at most 256 KB, as Thatch checks it at install. Thatch
+0.3 ignores it.
+
 ## The door: not yet
 
 The door (gardener-feos ADR 0013; `internal/door`) is FeOS's entrance

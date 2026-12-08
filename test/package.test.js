@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { build, files } from '../scripts/build.js';
+import { build, files, frontmatter, MAX_SKILL, skillFiles } from '../scripts/build.js';
 import { unzip, zip } from '../scripts/zip.js';
 
 test('a zip reads back as it was written', () => {
@@ -58,4 +58,46 @@ test('the package is the same bytes each time, its entries stored', () => {
   let n = 0;
   while ((p = a.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), p)) >= 0) { assert.equal(a.readUInt16LE(p + 8), 0); p += 4; n++; }
   assert.ok(n >= 4);
+});
+
+test('the skill for Claude is in the package, text only, with its frontmatter', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feos-skill-'));
+  try {
+    const got = unzip(fs.readFileSync(build(undefined, dir).out));
+    const names = got.map((f) => f.name);
+    assert.ok(names.includes('skills/feos/SKILL.md'));
+    assert.ok(names.includes('skills/feos/reference/sandbox.md'));
+    const skill = got.filter((f) => f.name.startsWith('skills/'));
+    for (const f of skill) assert.match(f.name, /\.(md|json|ya?ml)$/);
+    assert.ok(skill.reduce((n, f) => n + f.data.length, 0) <= MAX_SKILL);
+    const fm = frontmatter(got.find((f) => f.name === 'skills/feos/SKILL.md').data.toString('utf8'));
+    assert.equal(fm.name, 'feos');
+    assert.match(fm.description, /FeOS sandboxes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a skill that could run something is refused', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'feos-bad-skill-'));
+  const m = { contributions: { skills: [{ id: 'x', path: 'skills/x' }] } };
+  const md = '---\nname: x\ndescription: a test\n---\n# x\n';
+  try {
+    fs.mkdirSync(path.join(root, 'skills/x'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'skills/x/SKILL.md'), md);
+    assert.equal(skillFiles(root, m).length, 1);
+    fs.writeFileSync(path.join(root, 'skills/x/fix.sh'), '#!/bin/sh\n');
+    assert.throws(() => skillFiles(root, m), /fix\.sh is not a text file/);
+    fs.rmSync(path.join(root, 'skills/x/fix.sh'));
+    fs.chmodSync(path.join(root, 'skills/x/SKILL.md'), 0o755);
+    assert.throws(() => skillFiles(root, m), /SKILL\.md is executable/);
+    fs.chmodSync(path.join(root, 'skills/x/SKILL.md'), 0o644);
+    fs.writeFileSync(path.join(root, 'skills/x/SKILL.md'), '# no frontmatter\n');
+    assert.throws(() => skillFiles(root, m), /with name and description/);
+    fs.writeFileSync(path.join(root, 'skills/x/SKILL.md'), md);
+    fs.writeFileSync(path.join(root, 'skills/x/big.md'), 'x'.repeat(MAX_SKILL + 1));
+    assert.throws(() => skillFiles(root, m), /larger than 256 KB/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
