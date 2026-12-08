@@ -46,3 +46,16 @@ test('the manifest\'s version is the package\'s', () => {
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.id, 'maltej.feos');
 });
+
+test('the package is the same bytes each time, its entries stored', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feos-pkg-'));
+  const a = fs.readFileSync(build(undefined, path.join(dir, 'a')).out);
+  const b = fs.readFileSync(build(undefined, path.join(dir, 'b')).out);
+  assert.ok(a.equals(b));
+  for (const e of unzip(a)) assert.equal(zlib.crc32(e.data), e.crc, e.name);
+  // method 0 (stored) in every local header: no zlib in the bytes
+  let p = 0;
+  let n = 0;
+  while ((p = a.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), p)) >= 0) { assert.equal(a.readUInt16LE(p + 8), 0); p += 4; n++; }
+  assert.ok(n >= 4);
+});

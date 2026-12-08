@@ -6,6 +6,7 @@
 // that imports (src/), and the licence. It refuses a manifest whose
 // version is not package.json's, or whose main is not in the package.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,9 @@ export function files(root = ROOT) {
   });
   out.push(...walk('src'));
   if (m.main && !out.some((f) => f.name === m.main)) throw new Error(`main ${m.main} is not in the package`);
-  return { manifest: m, files: out.sort((a, b) => (a.name === 'thatch-plugin.json' ? -1 : b.name === 'thatch-plugin.json' ? 1 : a.name.localeCompare(b.name))) };
+  // In code point order, not the locale's: the same anywhere.
+  const order = (a, b) => (a.name === 'thatch-plugin.json' ? -1 : b.name === 'thatch-plugin.json' ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  return { manifest: m, files: out.sort(order) };
 }
 
 export function build(root = ROOT, outDir = path.join(root, 'dist')) {
@@ -40,5 +43,6 @@ export function build(root = ROOT, outDir = path.join(root, 'dist')) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { out, count } = build();
-  console.log(`${path.relative(process.cwd(), out)}: ${count} files, ${fs.statSync(out).size} bytes`);
+  const sum = crypto.createHash('sha256').update(fs.readFileSync(out)).digest('hex');
+  console.log(`${path.relative(process.cwd(), out)}: ${count} files, ${fs.statSync(out).size} bytes, SHA-256 ${sum}`);
 }

@@ -139,20 +139,30 @@ npm run build    # dist/maltej.feos-<version>.thatch
 ```
 
 A `.thatch` package is a zip with `thatch-plugin.json` at its root and
-the code its `main` names (`src/`). Install it in Thatch with
+the code its `main` names (`src/`). It is the same bytes wherever it is
+built: its entries are stored (deflate's output depends on the zlib of
+the Node that runs it), with a fixed time and mode, in code point order.
+So the SHA-256 that `npm run build` prints here is the one the release
+workflow prints, and the one the marketplace's entry pins. Install it in Thatch with
 *Settings → Plugins → Install from file…*: Thatch shows what it asks to
 do, in words, and runs its code only once you grant that.
 
 Pushing a tag `v<version>` (the manifest's version) builds the package
 and attaches it to the tag's GitHub release with its SHA-256
 (`.github/workflows/release.yml`), for the marketplace's index (Thatch's
-ADR 0010).
+ADR 0010): `plugins/maltej.feos.json` in
+[MalteJ/thatch-plugins](https://github.com/MalteJ/thatch-plugins) names
+the release asset's URL and that SHA-256.
+
+It needs Thatch 0.1.2 or later (`engines.thatch`), the first with
+plugins v1.
 
 With Thatch's dev server, name this directory instead:
 
 ```sh
 cd thatch
 THATCH_DEV_PLUGINS=../thatch-plugin-feos npm run dev   # then open /?grant
+                                                       # (and &version=0.1.2 while Thatch is 0.1.1)
 ```
 
 ## Its code

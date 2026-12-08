@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: Malte Janduda
 // SPDX-License-Identifier: Apache-2.0
 
-// zip makes a zip archive of files, deflated, with no dependency: what a
-// .thatch package is (Thatch's ADR 0010). files: [{ name, data }], name
-// with / between directories. Its entries have a fixed time, so that the
-// same files make the same bytes.
+// zip makes a zip archive of files, with no dependency: what a .thatch
+// package is (Thatch's ADR 0010). files: [{ name, data }], name with /
+// between directories. The same files make the same bytes, anywhere: its
+// entries have a fixed time and mode, and they are stored, not deflated,
+// because deflate's output depends on the zlib of the Node that runs it
+// (the marketplace's index pins the package's SHA-256, built here and in
+// CI alike).
 
 import zlib from 'node:zlib';
 
@@ -18,38 +21,38 @@ export function zip(files) {
   for (const f of files) {
     const name = Buffer.from(f.name, 'utf8');
     const data = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data);
-    const deflated = zlib.deflateRawSync(data, { level: 9 });
+    const body = data; // stored as it is
     const crc = zlib.crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4); // version needed
     local.writeUInt16LE(0x0800, 6); // UTF-8 names
-    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(0, 8); // stored
     local.writeUInt16LE(DOS_TIME, 10);
     local.writeUInt16LE(DOS_DATE, 12);
     local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(deflated.length, 18);
+    local.writeUInt32LE(body.length, 18);
     local.writeUInt32LE(data.length, 22);
     local.writeUInt16LE(name.length, 26);
     local.writeUInt16LE(0, 28);
-    locals.push(local, name, deflated);
+    locals.push(local, name, body);
 
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(0x0314, 4); // made by: unix, 2.0
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(0x0800, 8);
-    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(0, 10); // stored
     central.writeUInt16LE(DOS_TIME, 12);
     central.writeUInt16LE(DOS_DATE, 14);
     central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(deflated.length, 20);
+    central.writeUInt32LE(body.length, 20);
     central.writeUInt32LE(data.length, 24);
     central.writeUInt16LE(name.length, 28);
     central.writeUInt32LE(((0o100644 << 16) >>> 0), 38); // a regular file, rw-r--r--
     central.writeUInt32LE(offset, 42);
     centrals.push(central, name);
-    offset += local.length + name.length + deflated.length;
+    offset += local.length + name.length + body.length;
   }
   const dir = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
