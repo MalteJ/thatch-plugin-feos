@@ -75,7 +75,7 @@ exactly that, safely: before shortening, they note `spec.idle` as JSON
 in the annotation `thatch-plugin-feos.maltej.github.io/idle-before`, in
 the same patch, and they restore the idle times from it and remove the
 note however the action ends. A sandbox that still has that annotation
-had its idle times left short: restore them (action `restore-idle`).
+had its idle times left short: restore them (`action_maltej_feos_restore-idle`).
 
 **Waking:** only a call through the door wakes a paused or hibernated
 sandbox. There is no Kubernetes call that wakes one.
@@ -88,29 +88,32 @@ The person sees every change as a dry run with its diff and applies it
 in Thatch's window; nothing changes before that.
 
 Prefer the plugin's actions to hand-written patches. They carry the
-checks and the restore logic. Its action ids:
+checks and the restore logic. Each action is a tool
+`action_maltej_feos_<id>`, each flow a tool `flow_maltej_feos_<id>`:
 
-| Action | On | Use it to |
-|--------|----|-----------|
-| `pause` | a Running sandbox | pause it now (shortens `pauseAfter`, follows it to Paused, restores) |
-| `hibernate` | a Running or Paused sandbox | hibernate it now (the same with `hibernateAfter`) |
-| `restore-idle` | a sandbox with the `idle-before` annotation | put its noted idle times back |
-| `idle-times` | a sandbox | change pauseAfter, hibernateAfter, expireAfter for good |
-| `create-sandbox` | a namespace or a template | make a sandbox, from a template or not |
-| `delete` | a sandbox | delete it and follow it until it is gone |
-| `setup-namespace` | a namespace | an agent with `sandbox-editor` and `sandbox-user`, and FeOS's Secret reader |
-| `agent-access` | a namespace | bind chosen `sandbox-*` roles to one of its service accounts |
-| `create-namespace`, `grant-agent` | | the steps of the flow `setup-namespace` |
+| Tool | On | Use it to |
+|------|----|-----------|
+| `action_maltej_feos_pause` | a Running sandbox | pause it now (shortens `pauseAfter`, follows it to Paused, restores) |
+| `action_maltej_feos_hibernate` | a Running or Paused sandbox | hibernate it now (the same with `hibernateAfter`) |
+| `action_maltej_feos_restore-idle` | a sandbox with the `idle-before` annotation | put its noted idle times back |
+| `action_maltej_feos_idle-times` | a sandbox | change pauseAfter, hibernateAfter, expireAfter for good |
+| `action_maltej_feos_create-sandbox` | a namespace or a template | make a sandbox, from a template or not |
+| `action_maltej_feos_delete` | a sandbox | delete it and follow it until it is gone |
+| `action_maltej_feos_setup-namespace` | an existing namespace | an agent with `sandbox-editor` and `sandbox-user`, and FeOS's Secret reader |
+| `action_maltej_feos_agent-access` | a namespace | bind chosen `sandbox-*` roles to one of its service accounts |
+| `action_maltej_feos_create-namespace`, `action_maltej_feos_grant-agent` | | the steps of the flow below; use the flow |
+| `flow_maltej_feos_setup-namespace` | | a namespace (or a new one), an agent, its roles, then a kubeconfig for the agent |
+| `flow_maltej_feos_run-sandbox` | | a template, its parameters, follow it until it runs |
 
-Flows: `setup-namespace` (namespace, agent, roles, then a kubeconfig for
-the agent) and `run-sandbox` (a template, its parameters, follow it
-until it runs).
+`setup-namespace` is both an action and a flow: the action sets up a
+namespace that is there; the flow also makes the namespace and the agent,
+and ends with the agent's kubeconfig.
 
 ### Playbooks
 
 - **Pause or hibernate a sandbox:** check its phase (Running; for
   hibernate also Paused) and that it has no `idle-before` annotation,
-  then use `pause` or `hibernate`. Do not patch `spec.idle` to `1s`
+  then use `action_maltej_feos_pause` or `action_maltej_feos_hibernate`. Do not patch `spec.idle` to `1s`
   yourself: nothing would put it back.
 - **"Why does my sandbox not run?"** Read the sandbox; look at
   `status.phase` and the `Ready` condition's reason and message:
@@ -133,12 +136,14 @@ until it runs).
   making a new one.
 - **"It paused too early / never pauses":** compare `status.resolved.idle`
   with what is expected, and `status.lastActiveTime`. Change it with
-  `idle-times`.
+  `action_maltej_feos_idle-times`.
 - **Idle times left short** (the `idle-before` annotation is there): use
-  `restore-idle`.
-- **Set up a namespace for an agent:** the flow `setup-namespace`, or
-  `setup-namespace` / `agent-access` on an existing namespace.
-- **Make a sandbox:** `create-sandbox` (or the flow `run-sandbox`); a
+  `action_maltej_feos_restore-idle`.
+- **Set up a namespace for an agent:** the flow `flow_maltej_feos_setup-namespace`,
+  or `action_maltej_feos_setup-namespace` / `action_maltej_feos_agent-access`
+  on an existing namespace.
+- **Make a sandbox:** `action_maltej_feos_create-sandbox` (or the flow
+  `flow_maltej_feos_run-sandbox`); a
   template's parameters are the defaults.
 
 ## Rules
@@ -150,7 +155,7 @@ until it runs).
   `kubectl apply/patch/delete` while Thatch is there.
 - **Idle times are restored.** Never leave a shortened `pauseAfter` or
   `hibernateAfter`; if you find the `idle-before` annotation, offer
-  `restore-idle`.
+  `action_maltej_feos_restore-idle`.
 - Do not delete a sandbox to "restart" it unless the person agrees: its
   disk and memory are lost. A paused or hibernated one comes back on
   its next call.
