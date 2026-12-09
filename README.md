@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # The FeOS plugin for Thatch
 
-What [Thatch](https://github.com/MalteJ/thatch) knows about FeOS, kept
+What [Thatch](https://github.com/thatch2000/thatch) knows about FeOS, kept
 out of Thatch's core (Thatch's ADR 0008): FeOS's sandboxes as FeOS
 means them. It is active in a window whose cluster serves
 `sandbox.feos.neonephos.org` (or the old `sandbox.gardener.cloud`).
@@ -198,7 +198,7 @@ Pushing a tag `v<version>` (the manifest's version) builds the package
 and attaches it to the tag's GitHub release with its SHA-256
 (`.github/workflows/release.yml`), for the marketplace's index (Thatch's
 ADR 0010): `plugins/maltej.feos.json` in
-[MalteJ/thatch-plugins](https://github.com/MalteJ/thatch-plugins) names
+[thatch2000/thatch-plugins](https://github.com/thatch2000/thatch-plugins) names
 the release asset's URL and that SHA-256.
 
 It needs Thatch 0.3.0 or later (`engines.thatch`), the first with

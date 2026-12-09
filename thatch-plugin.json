@@ -5,8 +5,8 @@
   "version": "0.3.1",
   "publisher": "maltej",
   "description": "FeOS sandboxes as FeOS means them, in a perspective of their own: sandboxes, templates, agents, credentials and nodes; sandboxes' idle times and life on a timeline; flows that set up a namespace for sandboxes and run a sandbox from a template, and guided actions to pause, hibernate and delete them.",
-  "homepage": "https://github.com/MalteJ/thatch-plugin-feos",
-  "repository": "https://github.com/MalteJ/thatch-plugin-feos",
+  "homepage": "https://github.com/thatch2000/thatch-plugin-feos",
+  "repository": "https://github.com/thatch2000/thatch-plugin-feos",
   "license": "Apache-2.0",
   "engines": {
     "thatch": ">=0.3.0"
